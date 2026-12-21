@@ -423,16 +423,28 @@ public enum Signal {
         }
     }
 
-    /** ECARX 的整数占位值：255 未知、254 无、253 错误，车上还见过 -1 和 -65535。 */
-    static Integer intOrNull(int v) {
+    /**
+     * ECARX 的整数占位值：255 未知、254 无、253 错误，车上还见过 -1 和 -65535。
+     *
+     * <p>Public for the ported charging read path ({@code companion/ChargingReads}), which has to apply
+     * the same rule and may not copy it: two conventions for "no data" in one tree drift. It reached
+     * this method by reflection while it was package-private, and the ported package's own source rules
+     * forbid reflection. Being public is the smaller change.</p>
+     */
+    public static Integer intOrNull(int v) {
         if (v == 255 || v == 254 || v == 253 || v == -1 || v == -65535) {
             return null;
         }
         return v;
     }
 
-    /** 浮点占位值：255、-65535，以及「没数据」时那个极小的非零数。0 是真的 0。 */
-    static Float floatOrNull(float v) {
+    /**
+     * 浮点占位值：255、-65535，以及「没数据」时那个极小的非零数。0 是真的 0。
+     *
+     * <p>Public for the same reason as {@link #intOrNull}: the ported charging read path applies this
+     * rule rather than copying it, and may not use reflection to do so.</p>
+     */
+    public static Float floatOrNull(float v) {
         if (Float.isNaN(v) || v == 255f || v == -65535f) {
             return null;
         }

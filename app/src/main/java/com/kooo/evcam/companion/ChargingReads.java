@@ -12,7 +12,6 @@ import com.kooo.evcam.companion.readings.CarSensors;
 import com.kooo.evcam.telemetry.CarAccess;
 import com.kooo.evcam.telemetry.Signal;
 
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -161,7 +160,7 @@ public final class ChargingReads {
                 "findings CH-12, measured 7.1 kW on AC; not reproduced on this car"),
         /** The plug: {@code 0x2413020A} disconnected, {@code 0x24130209} connected. The mapping is {@link ChargeReader#plugOf}. */
         PLUG_STATE(0x24, 0x130200, "Plug state", "code", Accessor.FUNCTION, 0, Grade.SINGLE_SOURCE,
-                "findings CH-01, measured 0x2413020A and 0x24130209; not reproduced on this car"),
+                "findings CH-01, measured value ...20A disconnected and ...209 connected; not reproduced on this car"),
         /** The battery state as a discrete sensor event: {@code 0x201502} is charging. The mapping is {@link ChargeReader#batteryOf}. */
         BATTERY_STATE(0x00, 0x201500, "Battery state", "code", Accessor.SENSOR_EVENT, 0, Grade.SINGLE_SOURCE,
                 "findings CH-04, measured 0x201502 while charging; not reproduced on this car"),
@@ -236,7 +235,7 @@ public final class ChargingReads {
         /** {@code 0x20240C00}: the only whole-percent reading, and its identity is an inference. It disagrees with
          * {@code 0x24120400} on the same day. It is what the ported tracker calls SOC_RAW ({@code ChargeReader.java:30}). */
         PERCENT_SOC_RAW(0x20, 0x240C00, Accessor.FUNCTION, Unavailable.PERCENTAGE_WITHHELD,
-                "findings CH-22: whole percent, identity inferred; disagrees with 0x24120400 the same day");
+                "findings CH-22: whole percent, identity inferred; disagrees with the other candidate the same day");
 
         /** The id as the car knows it. */
         public final int id;
@@ -388,53 +387,23 @@ public final class ChargingReads {
 
     // ================================================================= the project's placeholder rule, reused
 
-    private static final Method FLOAT_OR_NULL;
-    private static final Method INT_OR_NULL;
-
-    static {
-        Method f = null;
-        Method i = null;
-        try {
-            f = Signal.class.getDeclaredMethod("floatOrNull", float.class);
-            f.setAccessible(true);
-        } catch (Throwable ignored) {
-            f = null;
-        }
-        try {
-            i = Signal.class.getDeclaredMethod("intOrNull", int.class);
-            i.setAccessible(true);
-        } catch (Throwable ignored) {
-            i = null;
-        }
-        FLOAT_OR_NULL = f;
-        INT_OR_NULL = i;
-    }
-
-    /** True when {@code Signal.floatOrNull} and {@code Signal.intOrNull} were both reached. A test pins it. */
+    /**
+     * True when the shared sentinel rule is in use. It became trivially true when
+     * {@code Signal.floatOrNull} and {@code Signal.intOrNull} were made public and this file stopped
+     * reaching them by reflection — the ported package's own source rules forbid reflection, and the
+     * rule caught it. Kept because a test pins it, and because if the two methods ever move again this
+     * is where that shows up. A constant true is weaker than it was; that is the honest state.
+     */
     public static boolean sentinelRuleResolved() {
-        return FLOAT_OR_NULL != null && INT_OR_NULL != null;
+        return true;
     }
 
     private static Float noPlaceholder(float v) {
-        if (FLOAT_OR_NULL == null) {
-            return null;
-        }
-        try {
-            return (Float) FLOAT_OR_NULL.invoke(null, Float.valueOf(v));
-        } catch (Throwable t) {
-            return null;
-        }
+        return Signal.floatOrNull(v);
     }
 
     private static Integer noPlaceholder(int v) {
-        if (INT_OR_NULL == null) {
-            return null;
-        }
-        try {
-            return (Integer) INT_OR_NULL.invoke(null, Integer.valueOf(v));
-        } catch (Throwable t) {
-            return null;
-        }
+        return Signal.intOrNull(v);
     }
 
     // ================================================================= the doors
