@@ -65,6 +65,40 @@
     <uses-feature android:name="android.hardware.camera" android:required="true" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 
+    <!-- ===== Ported from zker-hub-link (com.kooo.evcam.companion): permissions and <queries> ===== -->
+
+    <!-- Ported: readings/Probes.java:296 calls ConnectivityManager.getActiveNetwork() and getNetworkCapabilities().
+         Without it the probe throws SecurityException and the network block of the Car readings screen goes empty. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Ported: Probes.java:178 and Probes.java:1375 call getInstalledPackages(0) to list every package (the probe's inventory).
+         From Android 11 without it an app sees only itself, so the inventory shrinks to 1 entry. Store-restricted permission;
+         this fork is self-signed and sideloaded, not Play. -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+    <!-- Ported: DriveService.java:886 starts foreground with FOREGROUND_SERVICE_TYPE_LOCATION. Not needed on the Android 12
+         head unit; the host targets SDK 36, and on an Android 14+ device a missing FOREGROUND_SERVICE_LOCATION makes
+         startForeground throw SecurityException. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+
+    <!-- Ported: CameraSpeaker.java:54 does new TextToSpeech(); from Android 11 the app must see the TTS engine or the bind
+         fails, CameraSpeaker never finishes init and every spoken prompt stays silent. The 10 package names are
+         Probes.java:156-159 KNOWN_PACKAGES: redundant while QUERY_ALL_PACKAGES is held, kept for the day that permission goes. -->
+    <queries>
+        <package android:name="com.vlite.sdk" />
+        <package android:name="com.puneetlj.box" />
+        <package android:name="com.geely.pma.settings" />
+        <package android:name="com.zeekr.coreservice" />
+        <package android:name="com.ecarx.xsf.carservice" />
+        <package android:name="com.ecarx.applab" />
+        <package android:name="com.zeekr.applab" />
+        <package android:name="com.android.car" />
+        <package android:name="com.google.android.projection.gearhead" />
+        <package android:name="com.android.car.settings" />
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <application
         android:name=".ZeekrShortcutApp"
         android:localeConfig="@xml/locales_config"
@@ -267,6 +301,112 @@
                 <data android:scheme="file" />
             </intent-filter>
         </receiver>
+
+        <!-- ===== 移植自 zker-hub-link（com.kooo.evcam.companion），组件都从这里往下 ===== -->
+
+        <!-- Ported, Speed Limit: the only entry point the port has (in the source manifest this was the one MAIN/LAUNCHER
+             activity). exported=true: the system launcher starts it from outside the app, and the host names no
+             com.kooo.evcam.companion class anywhere (grep outside companion/: 0 hits), so without this filter the port is
+             unreachable. The label tells it apart from the host launcher icon. configChanges copied from the source: the
+             screen implements onConfigurationChanged (SpeedLimitActivity.java:1210) and decides a recreate itself through
+             Recreate.once (Recreate.java:15); without the attribute the system recreates it first and that logic never runs. -->
+        <activity
+            android:name=".companion.SpeedLimitActivity"
+            android:label="Speed Limit"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Ported, Car readings (the probe screen): only started in-app, by class-name string
+             (SpeedLimitActivity.java:539 -> SettingsPages.READINGS_SCREEN), so exported=false - the source's exported=true
+             opened it to anything on the head unit for nothing. screenOrientation copied from the source: "unspecified"
+             is a no-op pin, it lets the fixed-landscape head unit decide. configChanges as above (MainActivity.java:391). -->
+        <activity
+            android:name=".companion.readings.MainActivity"
+            android:exported="false"
+            android:screenOrientation="unspecified"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode" />
+
+        <!-- Ported, Settings: opened in-app only (ChargeActivity.java:311, DriveService.java:899, SettingsPages), so
+             exported=false. launchMode="singleTop" copied from the source: the ChargeService notification
+             (ChargeService.java:174) opens this same screen, and singleTop stops it stacking a second copy. -->
+        <activity
+            android:name=".companion.SettingsActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode" />
+
+        <!-- Ported, Charging page: opened by the Speed Limit screen's Charging card and by the tracker notification's
+             PendingIntent (ChargeService.java:174), both inside the app, so exported=false. -->
+        <activity
+            android:name=".companion.ChargeActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode" />
+
+        <!-- Ported, Corrections (map, edits list, road search): opened in-app from the Speed Limit screen, so
+             exported=false. -->
+        <activity
+            android:name=".companion.CorrectionsActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode" />
+
+        <!-- Ported, Update screen: opened in-app from Settings, so exported=false. configChanges keeps the downloaded
+             APK's progress on screen across a uiMode change. -->
+        <activity
+            android:name=".companion.UpdateActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode" />
+
+        <!-- Ported, the update file provider: without it the APK handoff (UpdateFileProvider.java:96 builds
+             content://<authority>/<name>) has nothing serving the downloaded file and the system installer reads an empty
+             URI. Authority is NOT the source's: UpdateInstallGuide.authority() is packageName + ".fileprovider"
+             (UpdateInstallGuide.java:30,174-175) = the authority the host FileProvider above already owns, and a duplicate
+             authority fails the manifest merge. It does not match the runtime URI until that suffix changes (see report). -->
+        <provider
+            android:name=".companion.UpdateFileProvider"
+            android:authorities="${applicationId}.companion.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
+        <!-- Ported, start when the car starts: exported=true, the boot broadcasts come from outside the app. It records
+             every broadcast that arrives (BootReceiver.java:36) and starts DriveService only when the owner's switch is on. -->
+        <receiver
+            android:name=".companion.BootReceiver"
+            android:exported="true"
+            android:directBootAware="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Ported, the background watch for the turn-signal, AC-limit and drive steps: exported=false, only the port's own
+             screens start and stop it (AppStart, AppExit.java:23, readings/MainActivity). No foregroundServiceType, copied
+             from the source: the Android 12 head unit needs none, and BackgroundWatch.java:89 catches the refusal and stores
+             it as a failure note on an Android 14+ device rather than crashing. -->
+        <service
+            android:name=".companion.readings.BackgroundWatch"
+            android:exported="false" />
+
+        <!-- Ported, the drive service (floating rail, HUD, location): exported=false, no filter, started by AppStart only.
+             foregroundServiceType="location" copied from the source because DriveService.java:886 calls startForeground with
+             FOREGROUND_SERVICE_TYPE_LOCATION; without the manifest type the start is refused. -->
+        <service
+            android:name=".companion.DriveService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+
+        <!-- Ported, the charging tracker: exported=false, no filter, started by ChargeService.start (ChargeService.java:43).
+             No foregroundServiceType, as in the source: ChargeService.java:127 uses the two-argument startForeground. -->
+        <service
+            android:name=".companion.ChargeService"
+            android:exported="false" />
     </application>
 
 </manifest>

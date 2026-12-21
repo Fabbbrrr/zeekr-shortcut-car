@@ -29,11 +29,45 @@ Big features only; the commit history is the record for smaller things.
 | **Forgot Sentry** — parked away with Sentry Mode off, the car says so in the chat and switches it on itself if nobody answers | — | Yes |
 | Answering the car from the chat — `pic`, `pic front/rear/left/right`, `status`, `alerts off` / `alerts on`, `sens` | — | Yes |
 | Update check follows | upstream's releases | this fork's releases |
+| Speed limit sign, speed camera alerts and an offline map, from bundled OpenStreetMap data | — | Ported, see below |
+| Power bar, sprint timer, charging tracker, gear tones, HUD blind spot and turn signals | — | Ported, see below |
 
 Both alert transports are off by default and are set up once from the car screen; nothing is sent until
 you send a test picture and see it arrive. Everything else — recording, Super mirror, blind spot view,
 playback, smart buttons, sounds — works as upstream documents it in the [wiki](../../wiki) and in the
 sections below.
+
+---
+
+## What is ported from Zker Hub Link
+
+The speed limit, camera, map, power, sprint, charging and HUD features come from
+**[Zker Hub Link](https://github.com/tcmean/zker-hub-link)** by tcmean, also GPL-3.0-only. They are not
+rewritten for this app: they are copied, so the two projects stay comparable line for line.
+
+What that means concretely, measured rather than asserted:
+
+- **350 files compared. 348 are byte-identical to the source after one rewrite** — the package name.
+  Two files differ, by three lines between them, and all three are the same change: the source resolves
+  its map files by resource name at runtime, this project compiles resources, so three call sites now go
+  through `MapData` instead.
+- Everything lands in **one new package**, `com.kooo.evcam.companion`, plus `…companion.readings`. Nothing
+  merges into this app's existing `telemetry`, `ui` or `settings` packages, so the port can be read, run
+  and removed on its own.
+- **Where this app was already worse, this app changes rather than the port being bypassed.** The car's
+  blind-spot signal has three levels — off, steadily lit, fast blinking — and this app's
+  `telemetry/MirrorLamps.java` collapsed it to a boolean. That is a loss in this app, not in the port.
+- **The charging readings are the one part that is new code**, not a copy. They need a car getter this
+  app already resolves and already uses for climate; see `docs/port/PORT-PLAN.md` and
+  `docs/port/KNOWLEDGE-DIFF.md`.
+
+**Not user-visible yet.** The ported screens, services and receivers are not declared in the manifest, so
+nothing above appears on the head unit until that lands. The whole tree compiles and the existing test
+suite still passes at 226 classes and 2,477 tests with no failures — the copy broke nothing — but the
+ported features themselves have not been run on the car.
+
+Licence: both projects are GPL-3.0-only. Both copyright notices are kept in every ported file's header,
+and `NOTICE.md` section 7 still applies to dts88's code.
 
 ---
 

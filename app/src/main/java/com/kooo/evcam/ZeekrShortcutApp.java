@@ -40,6 +40,10 @@ public class ZeekrShortcutApp extends Application {
         lastConfig = new Configuration(getResources().getConfiguration());
         // 黑匣子尽早接上。ContentProvider 比这里还早，那边也会接一次，谁先谁算
         com.kooo.evcam.blackbox.BlackBox.attach(this, "Application");
+        // 移植进来的车机读数（com.kooo.evcam.companion.readings）要一个 application context 才能连车。
+        // 上游把它自己的 Application 类写进 manifest；这里 manifest 已经被本应用占着，
+        // 所以由这里代叫一次。没有这一行，每一个车速/挡位/充电读数都是取不到的错误文本。
+        com.kooo.evcam.companion.readings.ProbeApp.attachTo(this);
         // 前座舱只用一次（暂时的规矩）：上一次运行带着前座舱、没等到离车就结束了的，这次启动不带它 —— 赶在主界面摆布局、建管线之前
         com.kooo.evcam.camera.FrontCabinOneShot.settleAtStart(this);
         // U 盘挂上、卸下、异常掉线进黑匣子（2026-09-26 录像盘掉线，系统那边发生了什么一行都没记下）

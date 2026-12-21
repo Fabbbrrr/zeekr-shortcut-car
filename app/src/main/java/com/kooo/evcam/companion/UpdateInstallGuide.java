@@ -26,8 +26,17 @@ final class UpdateInstallGuide {
     /** What an APK is called, as the installer expects it. */
     static final String APK_MIME = "application/vnd.android.package-archive";
 
-    /** Where the authority of the app's own file provider comes from: the package name, plus this. */
-    static final String PROVIDER_SUFFIX = ".fileprovider";
+    /**
+     * Where the authority of the app's own file provider comes from: the package name, plus this.
+     *
+     * <p><b>Ported change.</b> In Zker Hub Link this is ".fileprovider", because that app has one file
+     * provider and it is the whole of its authority space. This project already owns
+     * ".fileprovider" — the host's androidx FileProvider serves the cameras' photos and clips with it
+     * (AndroidManifest.xml, {@code @xml/file_paths}) — and two providers may not share an authority.
+     * So the ported provider is declared as ".companion.fileprovider" and this suffix has to match it,
+     * or the installer is handed a URI that the host's provider answers from the wrong folder.</p>
+     */
+    static final String PROVIDER_SUFFIX = ".companion.fileprovider";
 
     /** What the screen says before it downloads. */
     static String status(String installed, Releases.Release release, boolean digestKnown) {
