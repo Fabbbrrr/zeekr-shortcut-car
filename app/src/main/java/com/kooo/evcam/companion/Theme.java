@@ -3112,7 +3112,14 @@ final class Theme {
         CAR_MODE_FAST_POLL_MS = 100;
         HUD_SIGNAL_POLL_MS = 100;
         HUD_SIGNAL_HOLD_MS = 1000;
-        HUD_SIGNAL_BLINK_HALF_MS = 333;
+        // Ported change. Zker Hub Link ships 333, a full period of 666 ms. This car's indicator blinks
+        // at about 730 ms, measured here: telemetry/TurnSignalHold.java:13. At 333 the HUD arrow runs
+        // about 9% fast and after ten cycles is more than half a cycle out of step with the real one.
+        // 365 is 730/2. The better fix is to stop guessing: this project already reads
+        // INDICATOR_DISPLAY 0x2A091400 (telemetry/Signal.java:66, Trust.CONFIRMED), which follows the
+        // car's real blink phase, while the signal the port reads holds a steady 1 for the whole stalk.
+        // Until the feed reads that id, the rate has to at least agree with the car.
+        HUD_SIGNAL_BLINK_HALF_MS = 365;
         HUD_BSM_POLL_MS = 100;
         BSM_PULSE_PERIOD_MS = 1600;
         BSM_PULSE_MIN_MS = 600;

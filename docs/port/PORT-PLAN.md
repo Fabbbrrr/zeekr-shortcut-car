@@ -235,3 +235,27 @@ reflection, no framework, `System.exit` at the end) that asserts on the source r
 `app/res/raw/*.bin` — which this project now has — and the pure-logic cases survive the move. Expect
 exclusions, and expect the exclusion list to be the honest measure of how much of the source suite is
 about the source repository rather than about the car.
+
+## 9. Where the port guessed and this car has already measured
+
+The port was written for one Singapore-market 7X. Where this project measured the same thing, the
+port's number is a guess and this project's is a measurement. Two found so far; both are in ticket 9's
+area, and both are cheap.
+
+**The HUD arrow blinked at the wrong rate.** `HudSignalFeed` synthesises the blink, because the car's
+turn-signal value holds a steady 1 for the whole stalk and does not blink. It used
+`HUD_SIGNAL_BLINK_HALF_MS = 333`, a 666 ms period. This car's indicator blinks at about **730 ms**
+(`telemetry/TurnSignalHold.java:13`, measured here). At 333 the arrow runs about **9% fast**, and after
+ten cycles it is more than half a cycle out of step with the real indicator. Changed to **365**.
+Grade: 730 ms measured on this car; 333 single-source from the port.
+
+**A better fix exists and is not taken yet.** This project already reads `INDICATOR_DISPLAY`
+`0x2A091400` at `Trust.CONFIRMED` (`telemetry/Signal.java:66`), and that signal **follows the car's
+real blink phase** — left 0/1, right 0/2, hazards 0/3. The port reads the signal that does not blink.
+Reading `0x2A091400` would make the HUD arrow mirror the car instead of estimating it. Until then the
+rate has to at least agree. Grade: measured, this project's own telemetry.
+
+**A third, and it is a behaviour question rather than a number.** `HUD_SIGNAL_HOLD_MS = 1000` means
+the arrow stays **solid for the first second** of every activation and only then starts blinking. On a
+car whose value never blinks, that is one second of the HUD disagreeing with the indicator at the start
+of every turn. Whether the hold is right on this car is **unknown** and needs the device.
