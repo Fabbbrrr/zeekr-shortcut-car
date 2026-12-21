@@ -69,7 +69,8 @@ public enum Signal {
     /**
      * 后视镜上那盏灯（项目所有者 2026-11-03）：开车时旁边有车亮的盲区指示灯；停车后同一盏灯是开门预警（下面两行）。
      * 车机设置服务里的号（{@link Kind#SETTING}，Lab findings §2.75、§2.78）：盲区指示灯一个号分左右两个区域，开门预警左右各一个号。
-     * 读的是 {@link MirrorLampSource}，值在 {@link Telemetry#lamps}（{@link MirrorLamps}：0 灭，不是 0 都算亮）。
+     * 读的是 {@link MirrorLampSource}，值在 {@link Telemetry#lamps}（{@link MirrorLamps}：0 灭、1 常亮、2 快闪，
+     * 3 及以上意思不知道；{@code get} 那一档不是 0 都算亮）。
      * 先用着：Lab 手册里还在「当前重点」，左右是项目所有者的车上对的（右舵）；开门预警见过 3，意思不知道。
      * 信息条上是转向灯那一格箭头的边框，只在勾了它时画（{@link InfoBarRenderer}）。
      */

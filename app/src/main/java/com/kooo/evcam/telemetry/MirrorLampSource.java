@@ -19,6 +19,7 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,8 +37,14 @@ import java.util.Map;
  *   <li>{@code getCarManager("setting_zeekr")} 拿管理器，它里面包着一个属性管理器（字段 {@code mMgr}）：列号、读值、订回调都走它，
  *       这个服务不查权限。号按管理器上的常量名取，不写死；这台车的清单里没有的不读。</li>
  *   <li>回调是整个服务的（车速这些也一直在推），库把它交到自己的线程上；不是这三个号的当场丢掉，不转线程。</li>
- *   <li>盲区指示灯一个号分区域：{@link #AREA_LEFT} 左、{@link #AREA_RIGHT} 右（项目所有者的车上对过，右舵；还有一个区域
- *       意思不知道，不用）。开门预警左右各一个号。</li>
+ *   <li>盲区指示灯一个号分区域：{@link #AREA_LEFT} 左、{@link #AREA_RIGHT} 右（项目所有者的车上对过，右舵）。开门预警左右各一个号。</li>
+ *   <li><b>盲区指示灯清单里还有第三个区域，意思不知道，不用</b>（unknown）。找过的地方：整个仓里只有
+ *       {@code Signal.BLIND_SPOT_LEFT/RIGHT}（0x1、0x4）和 {@code companion.readings.CarPropertiesReader}
+ *       （{@code LCMA_AREA_LEFT = 0x1}、{@code LCMA_AREA_RIGHT = 0x4}，以及只拿这两个去读的地方）提到过这个号，
+ *       没有任何一处列出第三个区域。{@code Signal} 里那套实测区域（{@code Signal} 车身那一节：0x1 主驾门、
+ *       0x4 副驾门、0x10 左后、0x40 右后）是车门位置的位掩码，解释不了 0x1 = 后视镜左、0x4 = 后视镜右，
+ *       所以不能拿来推第三个（0x2、0x8 … 都只是猜）。以前连上时只往黑匣子写哪两侧在清单里，第三个区域连号码
+ *       都没记下来；现在连上的那一行把清单里的区域号全写出来（{@code areas […]}），下一次上车就能量到它。</li>
  * </ul>
  *
  * <h3>读法</h3>
@@ -45,6 +52,10 @@ import java.util.Map;
  * <p>连上先读一遍，之后靠推（这几个号变了才推）。漏了「灭」会让画面一直挂着，所以有灯亮着时每 {@link #RECONCILE_MS}
  * 再读一遍亮着的那几盏；都灭着不读（漏了「亮」只是少显示一次）。车辆服务断了：全部算读不到，好了从头再来。
  * 每变一次往黑匣子记一行「后视镜灯：…」。</p>
+ *
+ * <p>车给的值是三档，整份存下来不折：0 灭、1 常亮、2 快闪，其余的（3 及以上）亮着但档位不知道，都在
+ * {@link MirrorLamps.Level} 里（{@link MirrorLamps#levelOf}）。读到的档位和推来的一样存；只有亮 / 灭的旧视图
+ * （{@link MirrorLamps#blindSpotLeft} 等、{@link Telemetry} 的订阅人、{@link com.kooo.evcam.zeekr.SideViewService}）照旧。</p>
  *
  * <p>只在有人要时开着（{@link Telemetry#acquireLamps}）。</p>
  */
@@ -255,8 +266,10 @@ final class MirrorLampSource {
             readFailureNoted = false;
             register.invoke(b, callback);
             update(readAll());
+            // 第三个区域意思不知道（见类注释）：把清单里的区域号写下来，好量它
             report(Link.CONNECTED, "blind spot " + (blind < 0 ? "not listed" : (blindLeftListed ? "L" : "")
-                    + (blindRightListed ? "R" : "")) + ", door warning " + (left < 0 ? "" : "L") + (right < 0 ? "" : "R")
+                    + (blindRightListed ? "R" : "") + (blind < 0 ? "" : " areas " + Arrays.toString(blindAreas)))
+                    + ", door warning " + (left < 0 ? "" : "L") + (right < 0 ? "" : "R")
                     + "; " + lamps);
         } catch (Throwable t) {
             dropBase();
@@ -345,7 +358,7 @@ final class MirrorLampSource {
         if (lamp == null) {
             return;
         }
-        update(lamps.with(lamp, MirrorLamps.on(call(value, getter(value, 2)))));
+        update(lamps.withLevel(lamp, MirrorLamps.levelOf(call(value, getter(value, 2)))));
     }
 
     /** 哪个号哪个区域是哪一盏；盲区指示灯别的区域不用。 */
@@ -364,7 +377,7 @@ final class MirrorLampSource {
     private MirrorLamps readAll() {
         MirrorLamps read = MirrorLamps.UNKNOWN;
         for (MirrorLamps.Lamp lamp : MirrorLamps.Lamp.values()) {
-            read = read.with(lamp, read(lamp));
+            read = read.withLevel(lamp, read(lamp));
         }
         return read;
     }
@@ -376,8 +389,8 @@ final class MirrorLampSource {
         }
         MirrorLamps read = lamps;
         for (MirrorLamps.Lamp lamp : MirrorLamps.Lamp.values()) {
-            if (Boolean.TRUE.equals(read.get(lamp))) {
-                read = read.with(lamp, read(lamp));
+            if (MirrorLamps.litNow(read.getLevel(lamp))) {
+                read = read.withLevel(lamp, read(lamp));
             }
         }
         update(read);
@@ -395,8 +408,8 @@ final class MirrorLampSource {
         }
     }
 
-    /** 读一盏；这台车的清单里没有、读不到的是 null。 */
-    private Boolean read(MirrorLamps.Lamp lamp) {
+    /** 读一盏；这台车的清单里没有、读不到的是 null。返回的是档位，不是亮 / 灭。 */
+    private MirrorLamps.Level read(MirrorLamps.Lamp lamp) {
         int id;
         int area;
         switch (lamp) {
@@ -423,7 +436,7 @@ final class MirrorLampSource {
         }
         try {
             Object value = get.invoke(base, types.get(id), id, area);
-            return value == null ? null : MirrorLamps.on(call(value, getter(value, 2)));
+            return MirrorLamps.levelOf(call(value, getter(value, 2)));
         } catch (Throwable t) {
             if (!readFailureNoted) {
                 readFailureNoted = true;
