@@ -113,3 +113,66 @@ this car, not more documentation.
 - Cost: when the conflict is resolved, a ticket has to be written to add it back.
 - Saves: printing a number that is wrong one day in three.
 - Cost of keeping it as written: it withholds a number this project already publishes elsewhere.
+
+## D7 — open: two read paths now exist for the same nine ids
+
+`ChargingReads.java` (new, ticket 4) is not the first code in this tree that reads the charging ids.
+`ChargeReader.java:26-40`, already ported, declares all of them as constants and reads seven of them
+through `readings/CarSensors`:
+
+| Constant | Id |
+|---|---|
+| `PLUG_AC` / `PLUG_DC` | `0x24130101` / `0x24130102` |
+| `BATTERY_STATE` | `0x00201500` |
+| `CHARGE_STATUS` | `0x24205000` |
+| `SOC_RAW` | `0x20240C00` |
+| `BATTERY_LEVEL` | `0x00100A00` |
+| `CHARGING_SOC` | `0x24100200` |
+| `ENERGY` | `0x24140500` |
+| `VOLTS` / `AMPS` / `KW` | `0x24140100` / `0x24140200` / `0x2420C000` |
+| `LIVE_SOC` | `0x24120400` |
+
+`ChargeReader` carries no grades, no units and no trap encoding. `ChargingReads` carries all three.
+D5 says do not build a second implementation, and this is one.
+
+Three ways out, none taken yet:
+
+- Make `ChargingReads` the only door and have `ChargeReader` delegate. Cleanest, and it is what D5
+  wants. Cost: it touches the ported tracker before ticket 5 has been built or run.
+- Keep both and state which is authoritative per feature. Cheapest today. Cost: two files drift, and
+  the drift is invisible until one of them is wrong on the car.
+- Fold the grades into `ChargeReader` and delete `ChargingReads`. Cost: the traps and the withheld
+  percentage lose their tests, which live in the new file.
+
+Grade: measured, both files read. Decision owed before ticket 5.
+
+## D8 — open: two conventions for "no reading", and they disagree
+
+`ChargeMath.clean` (`ChargeMath.java:43-58`) maps `255`, `NaN`, infinity and **any negative** to
+`NaN`, using `Theme.CHARGE_NO_READING = 255` (`Theme.java:3564`). `Signal.floatOrNull`
+(`telemetry/Signal.java:435`) treats `255` and `-65535` as no data but **keeps** a small negative such
+as `-0.011`.
+
+Those disagree on a real case. Charging current can carry a sign, so `-0.011 A` is a reading, not a
+failure, and `ChargeMath.clean` throws it away. `ChargingReads` reuses Signal's rule.
+
+Two conventions in one package will drift, and the drift shows up as a charging screen that says "—"
+for a value the car actually sent. Grade: measured, both read.
+
+- Cost of changing `ChargeMath.clean`: it is ported code, so the "348 of 350 identical" measurement
+  in `PORT-PLAN.md` §8 gains a file, and the change has to be written down.
+- Cost of leaving it: a negative current reads as no current.
+
+## D6 amended — the ported tracker already prints a percentage
+
+D6 says the tracker prints no battery percentage. It does not, in `ChargingReads`. But `ChargeReader`
+reads `LIVE_SOC = 0x24120400` (`ChargeReader.java:37`), `ChargeLog` stores it
+(`ChargeLog.java:319,327`), and `ChargeFace` derives a time-to-limit from it
+(`ChargeFace.java:145-183`). So the unproven id already drives a number the user sees, in code this
+project shipped before the decision was written.
+
+`ChargingReads` takes the stricter reading and withholds both candidates. The conflict is now between
+**one file that obeys D6 and one that does not**, not between two ideas. Grade: measured, both read.
+
+This does not settle D6. It means D6 is enforced in one place and broken in another, and whoever
+resolves `CH-21`/`CH-22` has to fix both.
