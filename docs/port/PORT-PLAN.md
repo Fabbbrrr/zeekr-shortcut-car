@@ -192,3 +192,46 @@ working features on the car early. Tickets 11, 12 and 13 are the ones that need 
   findings document, which was measured on one Singapore-market 7X with a read-only probe.
 - The binaries are inputs. Whether the generators reproduce them in this repo is unknown.
 - The UI strategy is a decision, not a fact. See `PORT-DECISIONS.md`.
+
+## 8. What the wiring pass measured
+
+Recorded here because each of these was a guess until it was read off the build.
+
+**The copy is faithful.** 350 files compared against the source: **348 are byte-identical** after one
+rewrite, the package name. Two files differ, by three lines between them, and all three are the same
+change — the source resolves its map resources by name at runtime, this project compiles resources, so
+three call sites go through `MapData` instead. Grade: measured, a file-by-file diff.
+
+**Six resources are read by name at runtime and compile clean while missing.** This is the dangerous
+kind of absent: `getResources().getIdentifier(...)` returns 0, the code carries on, and the feature is
+simply blank on the car. Nothing in the build says a word.
+
+| Resource | Read at | Size |
+|---|---|---|
+| `sg_cameras.bin` | `CameraData.java:25` | 10,792 B |
+| `changelog` (`changelog.txt`) | `Changelog.java:45` | 68,456 B |
+| `charge_share_url` | `ChargeActivity.java:225` | 52 B |
+| `titillium_web_700_digits.ttf` | `SprintFont.java:41`, via `Theme.SPRINT_B3_RAW` | 2,740 B |
+| `ofl.txt` | the font's licence, not read at runtime | 4,430 B |
+| `hud_zeekr7x_rear.png` | `HudView.java:114`, via `Theme.HUD_CAR_ICON_RES` | 12,078 B |
+
+All six now ship. Grade: measured, `unzip -l` on the built APK.
+
+**The port was unreachable until the manifest named it.** Zero of the 351 files appeared in it. Now
+11 components are declared and the built APK carries all 11, with `SpeedLimitActivity` as a second
+launcher icon. Grade: measured, `aapt2 dump xmltree` and `aapt2 dump badging` on `app-debug.apk`.
+
+**Two authority-shaped traps.** The host already owns `<applicationId>.fileprovider`, and two providers
+may not share an authority, so the ported provider is `<applicationId>.companion.fileprovider` and
+`UpdateInstallGuide.PROVIDER_SUFFIX` was changed to match. And the source's `Application` class cannot
+be declared because the host has one; `ProbeApp.attachTo(Context)` is now the one door, and
+`CarSensors.attach` stays package-private so the readings package keeps its privacy.
+
+**What the source's test suite actually is.** Not a behaviour suite you can drop into JUnit. It is a
+**177-case dispatcher** (`readings/ProbeTests.java:53-294`, hardcoded `run("<name>", body)` calls, no
+reflection, no framework, `System.exit` at the end) that asserts on the source repository's own layout:
+**72** test files read application source text, **20** read `app/test/*.txt`, and it opens
+`app/AndroidManifest.xml`, `app/build.sh` and `app/build/classes`. Of those, only the cases that read
+`app/res/raw/*.bin` — which this project now has — and the pure-logic cases survive the move. Expect
+exclusions, and expect the exclusion list to be the honest measure of how much of the source suite is
+about the source repository rather than about the car.
