@@ -1,0 +1,184 @@
+# Porting Zker Hub Link into Zeekr Shortcut
+
+Branch `feat/zekr-hub-link`, based on `fork/main` at `4f51d952` (4.20.0-alerts-beta).
+Source: `Fabbbrrr/zker-hub-link`, fork of `tcmean/zker-hub-link`, GPL-3.0-only.
+Target: `Fabbbrrr/zeekr-shortcut-car`, GPL-3.0-only, package `com.kooo.evcam`.
+
+Every fact below carries a grade: **confirmed** (two independent sources),
+**measured** (read off the running thing), **single-source**, or **unknown**.
+`unknown` is a legal grade. What is banned is an ungraded fact.
+
+## 1. What the target already has
+
+Zeekr Shortcut already ships most of the plumbing the port needs. Do not rebuild these.
+
+| Already present | Where | Grade |
+|---|---|---|
+| Car signal layer, 68 signals, reflection over the ECARX jar | `app/src/main/java/com/kooo/evcam/telemetry/` | confirmed |
+| Speed, gear, pedals, power flow, steering, odometer, battery %, range | `telemetry/Signal.java:33-149` | confirmed |
+| Turn signals, and hazard derived from indicator value 3 | `telemetry/VehicleStateMapper.java:61-65` | confirmed |
+| Blind-spot and door-warning lamps, left and right | `telemetry/MirrorLamps.java:32-35`, `telemetry/MirrorLampSource.java:55` | confirmed |
+| Location, GPS and network, 500 ms minimum interval, no fusion | `telemetry/LocationSource.java:36,70-81` | confirmed |
+| A HUD window on display 3, and the side-camera HUD window | `zeekr/HudScreen.java`, `zeekr/SideViewHudWindow.java` | confirmed |
+| In-app update from GitHub releases, with release notes | `update/` | confirmed |
+| Start at boot | `BootReceiver.java` | confirmed |
+| QR send-to-phone over a LAN HTTP server | NanoHTTPD 2.3.1 and ZXing core 3.5.1 in `app/build.gradle.kts:86-87` | confirmed |
+| Settings as PreferenceScreen, three languages | `res/xml/preferences.xml`, `res/values*/` | confirmed |
+| Sound synthesis: biquad filters, pulse voice, virtual engine | `sound/Biquad.java`, `sound/PulseVoice.java` | confirmed |
+
+The car interface needs **no vehicle permission**: the ECARX jar sits on BOOTCLASSPATH, so any
+app can call `Car.create`. `AndroidManifest.xml` declares nothing car-related. Grade: confirmed
+(`telemetry/EcarxSource.java:41-42`).
+
+## 2. What is missing
+
+These are the Zker Hub Link features with no equivalent here.
+
+| Missing | Zker Hub Link source | New car reads needed |
+|---|---|---|
+| Speed limit sign, from bundled OpenStreetMap data | `OsmLimits.java` 871 lines, `MapGeometry.java` 705, `MapBackground.java` 596 | none — the car publishes no speed limit |
+| Corrections and the edits list | `Corrections.java` 484, `EditStore.java` 837 | none |
+| Speed camera alerts and camera editing | `CameraEngine.java` 330, `CameraFile.java` 207, `CameraStore.java` 268, `CameraState.java` 152 | none |
+| Map screen: pan, zoom, viewport, placement | `MapPan.java`, `MapViewport.java`, `MapLayout.java`, `MapCameraPlacement.java` | none |
+| Power bar, acceleration and regeneration | `PowerBar.java` 868, `PowerMeter.java` 323 | none — pedal depth and power flow are both read |
+| Sprint timer | `SprintRun.java` 606 and its neighbours | none |
+| Charging tracker: sessions, curves, history, efficiency | `ChargeLog.java` 1636, `ChargeTracker.java` 376 | **yes** — see section 4 |
+| Gear tones | `GearToneEngine.java` 176, `GearToneWave.java`, `ChimeWave.java` 40 | none |
+| Blind-spot warning as a HUD glow or bar | `HudBsm.java` 400, `HudBsmFeed.java` | none — the lamps are already read |
+| Turn signals as HUD looks | `HudSignalFeed.java` 156, `HudArrows.java`, `ArrowShapes.java` | none |
+| HUD layout modes and the per-element switches | `HudMode.java`, `HudModes.java`, `HudLayout.java` | two switches, both already readable |
+| Car readings probe: guided steps, raw capture, QR transfer | the probe behind `docs/findings/` | none |
+
+Two of these need care because the target behaves differently from the source:
+
+- **The turn signal does not blink.** The car holds a steady 1 for the whole time the stalk is
+  active; it does not alternate with the lamp. An app that wants a blink must make its own.
+  Grade: measured, Zker Hub Link findings `LT-01`, capture of 12 Nov 2026. Zeekr Shortcut already
+  solves this in `telemetry/TurnSignalHold.java`; reuse it, do not port a second solution.
+- **Blind spot is a two-level signal in the source and a Boolean here.** The car reports 0 off,
+  1 steadily lit, 2 or more fast blinking (findings `AD-01`, measured). `MirrorLamps` collapses
+  that to `Boolean`, so the "fast" level is lost. The port needs the raw level or it cannot draw
+  the difference. Grade: confirmed against `telemetry/MirrorLamps.java:45-53`.
+
+## 3. Why the port is mostly a copy
+
+198 of the 313 source files in Zker Hub Link import no `android` class. The ones this plan needs
+are almost all of them:
+
+| Class | Lines | `import android` |
+|---|---|---|
+| `OsmLimits` | 871 | 0 |
+| `MapGeometry` | 705 | 0 |
+| `MapBackground` | 596 | 0 |
+| `EditStore` | 837 | 0 |
+| `Corrections` | 484 | 0 |
+| `CameraEngine` | 330 | 0 |
+| `CameraStore` | 268 | 0 |
+| `CameraFile` | 207 | 0 |
+| `CameraState` | 152 | 0 |
+| `CameraData` | 160 | 1 |
+| `PowerBar` | 868 | 0 |
+| `PowerMeter` | 323 | 0 |
+| `SprintRun` | 606 | 0 |
+| `ChargeLog` | 1636 | 0 |
+| `ChargeTracker` | 376 | 0 |
+| `GearToneEngine` | 176 | 0 |
+| `HudBsm` | 400 | 0 |
+| `HudSignalFeed` | 156 | 0 |
+| `MapFile` | 59 | 1 |
+
+Only `MapFile` and `CameraData` touch Android, and both only to open a raw resource. Grade:
+confirmed, counted over the source tree.
+
+There are no fully-qualified self-references inside these files, so moving them to a new package
+is a one-line change per file: the `package` declaration.
+
+The three data assets copy as bytes:
+
+| Asset | Bytes | Built by |
+|---|---|---|
+| `limits.bin` | 4,606,679 | `tools/osm-limits/build.mjs` |
+| `mapbg.bin` | 130,552 | `tools/osm-limits/build-background.mjs` |
+| `sg_cameras.bin` | 10,792 | `tools/speed-cameras/build.mjs` |
+
+Grade: measured, `ls -l` on the source tree. The generators are Node and live in the source repo;
+they are not copied by this plan, so the binaries are treated as inputs, not as regenerable here.
+Grade of "regenerable in this repo": unknown, the generators have not been run here.
+
+## 4. The one genuinely new read path
+
+The charging tracker needs live charging voltage, current and power. The target reads functions
+with `getFunctionValue(int)` and `getFunctionValue(int, int)` (`telemetry/EcarxSource.java:474-475`).
+The charging electrical readings need a **third** getter, `getCustomizeFunctionValue`, in the
+global zone `0x80000000`; the plain function read returns 255 even while charging.
+
+| Reading | Hex id | Getter | Value seen | Grade |
+|---|---|---|---|---|
+| Charging voltage | `0x24140100` | customize, global zone | 246.0 V on AC | measured, findings `CH-10` |
+| Charging current | `0x24140200` | customize, global zone | 29.2 A on a 32 A wallbox | measured, findings `CH-11` |
+| Charging power | `0x2420C000` | customize, global zone | 7.1 kW on AC | measured, findings `CH-12` |
+| Plug state | `0x24130200` | function | disconnected `…20A`, connected `…209` | measured, findings `CH-01` |
+| Battery state | `0x00201500` | sensor event | charging `…502` | measured, findings `CH-04` |
+
+Three traps recorded here so nobody rediscovers them:
+
+- `CHARGE_FUNC_CHARGING` `0x24100100` reads 1 while parked and the car marks it "notactive".
+  **Do not use it as a charging flag.** Grade: measured, findings `CH-06`.
+- `SENSOR_TYPE_EV_BATTERY_LEVEL` `0x00100A00` returns 255 or 1.4E-45 on this car: no value.
+  Grade: measured, findings `CH-23`.
+- Battery percentage is **not settled**. `0x24120400` reads as a live percentage at 0.1 % resolution
+  in one capture and as a discharge limit on others; `0x20240C00` is the only whole-percent reading
+  and its identity is an inference. The two disagree on the same day. **CONFLICT, unresolved.**
+  The tracker must not print a battery percentage it cannot prove.
+  Grade: measured values, contested meaning, findings `CH-21` and `CH-22`.
+
+There is no continuous current, torque, kW or regeneration-strength reading anywhere: 62
+name-matched ids all read 255 or stayed constant. Absence means "not seen", not "the car lacks it".
+Grade: measured, findings `DM-33`.
+
+## 5. What the car cannot give, so the port must not promise it
+
+- **No speed limit from the car.** The sign comes from bundled OpenStreetMap data plus position.
+  The data covers Singapore and Peninsular Malaysia only. Grade: confirmed, findings
+  `not-available-or-blocked.md` and the source README.
+- **No "navigation is guiding" flag.** The HUD navigation mode is detected from a *preference*
+  switch, `0x27030300`, not from a live flag. Grade: measured, findings `HD-11`.
+- **Dynamic view is the only thing the HUD switch tells.** `0x27100900` reads 1 for Dynamic and 0
+  for both Standard and Navigation. So the source's "three HUD modes" is really two detectable
+  states plus one inferred. Grade: measured, findings `HD-10`.
+- **No distance or road-matching code exists in the target.** Nothing computes a distance between
+  two coordinates; no haversine, no `Location.distanceBetween`, no `Math.toRadians` outside audio.
+  Grade: confirmed, grep over `app/src/main`. The port brings its own geometry.
+- **No route is published.** Grade: confirmed, findings `navigation.md`.
+
+## 6. Ticket plan
+
+Each ticket is one commit, builds, and passes its own tests. Order matters: each slice is either a
+dependency of the next or independent of everything after it.
+
+| # | Ticket | Depends on | Verifiable by |
+|---|---|---|---|
+| 0 | Plan documents, this file and `PORT-DECISIONS.md` | — | review |
+| 1 | Data assets and the speed-limit lookup: `limits.bin`, `mapbg.bin`, `OsmLimits`, the resource adapter, and a test that reads the real binary through the real resource pipeline | 0 | `./gradlew :app:testDebugUnitTest` |
+| 2 | Geometry, corrections and the edits store: `MapGeometry`, `MapBackground`, `Corrections`, `EditStore`, plus their portable tests | 1 | tests |
+| 3 | Speed camera data and matching: `CameraData`, `CameraFile`, `CameraStore`, `CameraState`, `CameraEngine`, plus tests | 1 | tests |
+| 4 | The new read path: `getCustomizeFunctionValue` in the global zone, and the charging signals it unlocks | 0 | tests, then the car |
+| 5 | Charging tracker: sessions, curves, history, efficiency | 4 | tests |
+| 6 | Power bar: pedal depth and power flow, drawn | 0 | tests, then the car |
+| 7 | Sprint timer | 0 | tests |
+| 8 | Gear tones, reusing `sound/` rather than porting a second synth | 0 | tests, then the car |
+| 9 | Blind-spot warning and turn signals on the HUD, reusing `TurnSignalHold` | 0 | tests, then the car |
+| 10 | HUD layout modes and the per-element switches | 9 | tests, then the car |
+| 11 | Map screen and the corrections UI | 2, 3 | the car |
+| 12 | Speed limit sign and over-limit warning, on screen and on the HUD | 1, 2 | the car |
+| 13 | Car readings probe: guided steps, raw capture, QR transfer | 4 | the car |
+
+Tickets 6, 7, 8, 9 and 10 need no new car read and no new data. They are the cheapest way to put
+working features on the car early. Tickets 11, 12 and 13 are the ones that need the device.
+
+## 7. What this plan does not claim
+
+- Nothing here has been run on the car. Every "measured" grade above comes from the Zker Hub Link
+  findings document, which was measured on one Singapore-market 7X with a read-only probe.
+- The binaries are inputs. Whether the generators reproduce them in this repo is unknown.
+- The UI strategy is a decision, not a fact. See `PORT-DECISIONS.md`.
