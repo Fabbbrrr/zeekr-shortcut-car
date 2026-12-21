@@ -9,9 +9,9 @@
  * The only change is the resource lookup: Zker Hub Link has no Gradle build and resolves the raw
  * resource by name at runtime, this project compiles resources, so the id is R.raw.limits.
  *
- * <p>The background reader ({@code mapbg.bin}) arrives with ticket 2 of docs/port/PORT-PLAN.md:
- * the source's MapGeometry and MapBackground read their constants out of its 5,077-line Theme, and
- * whether that Theme comes across at all is decision D1 in docs/port/PORT-DECISIONS.md.</p>
+ * <p>The background reader ({@code mapbg.bin}) reads the same way. The source's MapGeometry and
+ * MapBackground pull six constants out of its 5,077-line Theme; Theme comes across whole, so those
+ * six resolve without a shim.</p>
  */
 
 package com.kooo.evcam.companion;
@@ -38,6 +38,18 @@ public final class MapData {
     /** The parsed speed-limit map, or null when the resource is missing or damaged. */
     public static OsmLimits loadLimits(Context context) {
         return load(context, R.raw.limits, OsmLimits::load);
+    }
+
+    /**
+     * The country background for {@code geometry}, or null when the resource is missing, damaged or
+     * does not fit the geometry it is handed. Same rule as the limits: a missing file means the
+     * feature is unavailable, and a damaged file is not a crash worth having.
+     */
+    public static MapBackground loadBackground(Context context, MapGeometry geometry) {
+        if (geometry == null) {
+            return null;
+        }
+        return load(context, R.raw.mapbg, in -> MapBackground.load(in, geometry));
     }
 
     /** Opens one raw resource and hands it to {@code reader}, closing it either way. */
