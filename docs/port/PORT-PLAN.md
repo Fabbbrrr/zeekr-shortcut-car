@@ -105,12 +105,22 @@ Grade: measured, `ls -l` on the source tree. The generators are Node and live in
 they are not copied by this plan, so the binaries are treated as inputs, not as regenerable here.
 Grade of "regenerable in this repo": unknown, the generators have not been run here.
 
-## 4. The one genuinely new read path
+## 4. The charging read path — new ids, not a new getter
 
-The charging tracker needs live charging voltage, current and power. The target reads functions
-with `getFunctionValue(int)` and `getFunctionValue(int, int)` (`telemetry/EcarxSource.java:474-475`).
-The charging electrical readings need a **third** getter, `getCustomizeFunctionValue`, in the
-global zone `0x80000000`; the plain function read returns 255 even while charging.
+The charging tracker needs live charging voltage, current and power. The charging electrical readings
+need `getCustomizeFunctionValue` in the global zone `0x80000000`; the plain function read returns
+255 even while charging.
+
+**Correction, measured `docs/port/KNOWLEDGE-DIFF.md` §1.** This section first called
+`getCustomizeFunctionValue` a third getter the target had to add. It does not. The target already
+resolves it — `telemetry/EcarxSource.java:483` to field `getCustomizeZoned`, the setter at `:484`,
+wired at `:517-519` — and already invokes it, `getFloatZoned.invoke(function, id, zone)` inside
+`CarAccess.readFloat` at `telemetry/EcarxSource.java:1504`. Its only callers today are climate:
+`alarm/climate/ClimateSource.java:567`, `ClimateProbe.java:420`, `ClimateSnapshot.java:290`.
+
+So the work is to point an existing zoned-float getter at new ids, not to build a read path. The
+risk that replaces it: a getter climate already exercises can still return 255 on the ids we want for
+a reason no one has seen, and that failure mode is undocumented.
 
 | Reading | Hex id | Getter | Value seen | Grade |
 |---|---|---|---|---|
@@ -162,7 +172,7 @@ dependency of the next or independent of everything after it.
 | 1 | Data assets and the speed-limit lookup: `limits.bin`, `mapbg.bin`, `OsmLimits`, the resource adapter, and a test that reads the real binary through the real resource pipeline | 0 | `./gradlew :app:testDebugUnitTest` |
 | 2 | Geometry, corrections and the edits store: `MapGeometry`, `MapBackground`, `Corrections`, `EditStore`, plus their portable tests | 1 | tests |
 | 3 | Speed camera data and matching: `CameraData`, `CameraFile`, `CameraStore`, `CameraState`, `CameraEngine`, plus tests | 1 | tests |
-| 4 | The new read path: `getCustomizeFunctionValue` in the global zone, and the charging signals it unlocks | 0 | tests, then the car |
+| 4 | The charging read path: point the existing `getCustomizeFunctionValue` getter (`EcarxSource.java:483`, already used by climate) at the charging ids in the global zone, and the signals they unlock | 0 | tests, then the car |
 | 5 | Charging tracker: sessions, curves, history, efficiency | 4 | tests |
 | 6 | Power bar: pedal depth and power flow, drawn | 0 | tests, then the car |
 | 7 | Sprint timer | 0 | tests |

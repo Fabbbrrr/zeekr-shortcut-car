@@ -93,12 +93,23 @@ them would create two implementations that drift.
 - Cost: where the target's version is worse for this purpose — `MirrorLamps` collapses the car's
   three-level blind-spot signal to a Boolean — the target has to change, not be bypassed.
 
-## D6 — settled: no battery percentage until CH-21 is settled
+## D6 — reopened: no battery percentage until CH-21 is settled
 
 The charging tracker will show plug state, battery state, voltage, current, power, peak and energy.
 It will **not** print a battery percentage, because the two candidate readings disagree on the same
 day and neither is proven. Grade: measured values, contested meaning, findings `CH-21` and `CH-22`.
 
+**Reopened, measured `docs/port/KNOWLEDGE-DIFF.md` §4.1.** This decision assumed the findings corpus
+was the better dataset. It is not. This project already reads a battery figure on this car, graded
+`Trust.CONFIRMED`: `telemetry/Signal.java:131` `BATTERY` = `0x00404000`, `Format.PERCENT_RAW`, and
+`RANGE` = `0x00100800` at `:132`. The corpus marks both ids **absent from its own readable set**
+(`CH-31`, community grade). The `CH-21`/`CH-22` CONFLICT is therefore between two candidates from a
+probe that could read neither of what this project reads.
+
+Grade of "the percentage is settled": **unknown**, not "unresolved". Next step is one reading on
+this car, not more documentation.
+
 - Cost: the tracker is less impressive than the source's, which shows a percentage.
 - Cost: when the conflict is resolved, a ticket has to be written to add it back.
 - Saves: printing a number that is wrong one day in three.
+- Cost of keeping it as written: it withholds a number this project already publishes elsewhere.
