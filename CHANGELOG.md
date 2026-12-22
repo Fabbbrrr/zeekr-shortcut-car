@@ -11,6 +11,25 @@ commit message, not here.
 
 Nothing yet.
 
+## [4.21.0-alerts-beta] - 2026-12-22
+
+- Speed limit signs, over-limit warning, the street-camera map, the charging tracker, the power bar, the
+  sprint timer and the gear tones are in. They come from [Zker Hub Link](https://github.com/tcmean/zker-hub-link)
+  and are installed beside this app, not folded into it: one new package, nothing merged. Speed limit has
+  its own launcher icon. The rest are not reachable from this app's own screens yet — they are installed and
+  they work, but you cannot open them from here.
+- Speed limits are read from an OpenStreetMap file carried inside the app, and they are **offline**. Where
+  OSM holds no speed for your road the app says so instead of guessing. Singapore, Malaysia and the roads
+  around them are covered; elsewhere it depends on what OSM holds.
+- The charging tracker reads voltage, current and power, and refuses to show a battery percentage. Three
+  candidate readings for it disagree with each other, so none is shown until one is settled on a car.
+- The blind-spot warning now keeps the difference between steady and fast-blinking. Before, the car's
+  three-level signal was collapsed to lit-or-unlit and a change from steady to blinking could be missed.
+- The turn-signal arrows on the head-up display blink at 730 ms instead of 666 ms, which is what this car's
+  indicator measures. They were 9% fast and drifted out of step after about ten cycles.
+- A head-unit restart can still remove App Lab. This is a known issue and the cause is still unknown.
+  Everything on the USB drive survives it.
+
 ## [4.20.0-alerts-beta] - 2026-11-26
 
 - The auto-off now puts the climate back the way it found it. Before `ac 22` changes anything, the app
